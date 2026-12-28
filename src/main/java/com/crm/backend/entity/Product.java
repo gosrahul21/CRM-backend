@@ -45,7 +45,7 @@ public class Product {
     @Column(name = "pack_unit", length = 20)
     private String packUnit;
 
-    @Column(name = "allow_loose", nullable = false)
+    @Column(name = "allow_loose", nullable = false, columnDefinition = "boolean default false")
     @Builder.Default
     private boolean allowLoose = false;
 

@@ -170,6 +170,10 @@ export default function NewBillScreen({ route }) {
         setNotice(`Draft ${draft.billNo || `DRAFT-${draft.id}`} saved.`);
       }
       setCart([]);
+      setCustomer(null);
+      setPhoneInput('');
+      setCustomerName('');
+      setPaymentMode('CASH');
       setCartOpen(false);
       await loadProducts();
     } catch (err) {

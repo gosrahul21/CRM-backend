@@ -33,7 +33,7 @@ public class SaleItem {
     @Column(nullable = false, precision = 12, scale = 3)
     private BigDecimal quantity;
 
-    @Column(name = "is_loose", nullable = false)
+    @Column(name = "is_loose", nullable = false, columnDefinition = "boolean default false")
     @Builder.Default
     private boolean loose = false;
 

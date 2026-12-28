@@ -446,6 +446,9 @@ export function NewBillPage() {
         })
       }
       setCart([])
+      setCustomer(EMPTY_CUST)
+      lastLookedUpRef.current = ''
+      setPaymentMode('CASH')
       setSheetOpen(false)
       loadProducts()
     } catch (err) {
