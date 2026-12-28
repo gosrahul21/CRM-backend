@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useLocation, useOutletContext } from 'react-router-dom'
 import { apiFetch } from '../../lib/api'
 import { getCached, setCached } from '../../lib/cache'
-import { UNITS, formatMoney, formatPack, formatQty } from '../../lib/format'
+import { PACK_UNITS_BY_UNIT, UNITS, formatMoney, formatPack, formatQty } from '../../lib/format'
 import { Alert } from '../../components/Alert'
 import { Drawer } from '../../components/Drawer'
 import { ListSkeleton } from '../../components/ListSkeleton'
@@ -12,7 +12,10 @@ const EMPTY_PRODUCT = {
   name: '',
   brand: '',
   unit: 'BAG',
-  packSize: '',
+  packQuantity: '',
+  packUnit: 'KG',
+  allowLoose: false,
+  loosePrice: '',
   sellingPrice: '',
   gstRate: '5',
   lowStockLevel: '0',
@@ -126,12 +129,17 @@ export function StockPage() {
     setActiveProduct(product)
     const cat = categories.find((c) => c.id === product.categoryId)
     setParentCatId(cat?.parentId ? String(cat.parentId) : String(product.categoryId || ''))
+    const prodUnit = product.unit || 'BAG'
+    const allowedPackUnits = PACK_UNITS_BY_UNIT[prodUnit] || []
     setProductForm({
       categoryId: String(product.categoryId || ''),
       name: product.name || '',
       brand: product.brand || '',
-      unit: product.unit || 'BAG',
-      packSize: product.packSize || '',
+      unit: prodUnit,
+      packQuantity: product.packQuantity != null ? String(product.packQuantity) : '',
+      packUnit: product.packUnit || allowedPackUnits[0] || '',
+      allowLoose: Boolean(product.allowLoose),
+      loosePrice: product.loosePrice != null ? String(product.loosePrice) : '',
       sellingPrice: String(product.sellingPrice ?? ''),
       gstRate: String(product.gstRate ?? '5'),
       lowStockLevel: String(product.lowStockLevel ?? '0'),
@@ -164,6 +172,19 @@ export function StockPage() {
       return
     }
 
+    const isPiece = productForm.unit === 'PIECE'
+    const hasPackQty = !isPiece && productForm.packQuantity !== '' && Number(productForm.packQuantity) > 0
+    if (productForm.allowLoose && !isPiece) {
+      if (!hasPackQty || !productForm.packUnit) {
+        setError('Enter pack size and unit before enabling loose sale.')
+        return
+      }
+      if (productForm.loosePrice === '' || Number(productForm.loosePrice) < 0) {
+        setError('Enter a valid loose price per ' + productForm.packUnit + '.')
+        return
+      }
+    }
+
     setSaving(true)
     setError('')
     try {
@@ -172,7 +193,11 @@ export function StockPage() {
         name: productForm.name.trim(),
         brand: productForm.brand.trim() || null,
         unit: productForm.unit,
-        packSize: productForm.packSize.trim() || null,
+        packQuantity: hasPackQty ? Number(productForm.packQuantity) : null,
+        packUnit: hasPackQty ? productForm.packUnit || null : null,
+        packSize: hasPackQty && productForm.packUnit ? `${productForm.packQuantity} ${productForm.packUnit}` : null,
+        allowLoose: !isPiece && Boolean(productForm.allowLoose),
+        loosePrice: !isPiece && productForm.allowLoose ? Number(productForm.loosePrice) : null,
         sellingPrice: Number(productForm.sellingPrice),
         gstRate: Number(productForm.gstRate || 0),
         lowStockLevel: Number(productForm.lowStockLevel || 0),
@@ -433,7 +458,18 @@ export function StockPage() {
                 id="pf-unit"
                 value={productForm.unit}
                 disabled={saving}
-                onChange={(e) => setProductForm({ ...productForm, unit: e.target.value })}
+                onChange={(e) => {
+                  const nextUnit = e.target.value
+                  const allowed = PACK_UNITS_BY_UNIT[nextUnit] || []
+                  setProductForm({
+                    ...productForm,
+                    unit: nextUnit,
+                    packUnit: allowed[0] || '',
+                    packQuantity: allowed.length ? productForm.packQuantity : '',
+                    allowLoose: allowed.length ? productForm.allowLoose : false,
+                    loosePrice: allowed.length ? productForm.loosePrice : '',
+                  })
+                }}
               >
                 {UNITS.map((u) => (
                   <option key={u} value={u}>{u}</option>
@@ -443,18 +479,39 @@ export function StockPage() {
           </div>
 
           <div className="form-row-2">
+            {(PACK_UNITS_BY_UNIT[productForm.unit] || []).length > 0 && (
+              <div className="field">
+                <label htmlFor="pf-pack">
+                  Pack size<span className="opt">{productForm.allowLoose ? ' (required for loose)' : '(optional)'}</span>
+                </label>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <input
+                    id="pf-pack"
+                    type="number"
+                    min="0"
+                    step="0.001"
+                    placeholder={productForm.unit === 'BOTTLE' ? 'e.g. 1' : 'e.g. 45'}
+                    value={productForm.packQuantity}
+                    disabled={saving}
+                    onChange={(e) => setProductForm({ ...productForm, packQuantity: e.target.value })}
+                    style={{ flex: 1 }}
+                  />
+                  <select
+                    aria-label="Pack unit"
+                    value={productForm.packUnit}
+                    disabled={saving}
+                    onChange={(e) => setProductForm({ ...productForm, packUnit: e.target.value })}
+                    style={{ width: 90 }}
+                  >
+                    {(PACK_UNITS_BY_UNIT[productForm.unit] || []).map((pu) => (
+                      <option key={pu} value={pu}>{pu}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            )}
             <div className="field">
-              <label htmlFor="pf-pack">Pack size<span className="opt">(optional)</span></label>
-              <input
-                id="pf-pack"
-                placeholder="e.g. 45 kg"
-                value={productForm.packSize}
-                disabled={saving}
-                onChange={(e) => setProductForm({ ...productForm, packSize: e.target.value })}
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="pf-price">Selling price (₹)<span className="req">*</span></label>
+              <label htmlFor="pf-price">Selling price per {productForm.unit} (₹)<span className="req">*</span></label>
               <input
                 id="pf-price"
                 type="number"
@@ -467,6 +524,35 @@ export function StockPage() {
               />
             </div>
           </div>
+
+          {(PACK_UNITS_BY_UNIT[productForm.unit] || []).length > 0 && (
+            <div className="form-row-2" style={{ alignItems: 'end' }}>
+              <label className="form-check" style={{ marginBottom: 8 }}>
+                <input
+                  type="checkbox"
+                  checked={productForm.allowLoose}
+                  disabled={saving}
+                  onChange={(e) => setProductForm({ ...productForm, allowLoose: e.target.checked })}
+                />
+                <span>Sell loose ({productForm.packUnit || 'unit'})</span>
+              </label>
+              {productForm.allowLoose && (
+                <div className="field">
+                  <label htmlFor="pf-loose-price">Loose price per {productForm.packUnit} (₹)<span className="req">*</span></label>
+                  <input
+                    id="pf-loose-price"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    placeholder="0.00"
+                    value={productForm.loosePrice}
+                    disabled={saving}
+                    onChange={(e) => setProductForm({ ...productForm, loosePrice: e.target.value })}
+                  />
+                </div>
+              )}
+            </div>
+          )}
 
           <div className="form-row-2">
             <div className="field">

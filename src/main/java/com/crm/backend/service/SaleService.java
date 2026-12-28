@@ -106,6 +106,10 @@ public class SaleService {
                 throw new IllegalArgumentException("Product not found");
             }
 
+            boolean isLoose = Boolean.TRUE.equals(itemReq.loose());
+            BigDecimal unitPrice = resolveUnitPrice(product, isLoose);
+            BigDecimal stockQty = resolveStockQuantity(product, itemReq.quantity(), isLoose);
+
             Batch batch;
             if (itemReq.batchId() != null) {
                 batch = selectedBatches.get(itemReq.batchId());
@@ -118,7 +122,7 @@ public class SaleService {
             } else {
                 List<Batch> available = batchesByProduct.getOrDefault(product.getId(), Collections.emptyList());
                 batch = available.stream()
-                        .filter(b -> b.getQuantityLeft().compareTo(itemReq.quantity()) >= 0)
+                        .filter(b -> b.getQuantityLeft().compareTo(stockQty) >= 0)
                         .findFirst()
                         .orElseThrow(() -> {
                             BigDecimal totalAvail = available.stream()
@@ -129,13 +133,13 @@ public class SaleService {
                         });
             }
 
-            BigDecimal newQty = batch.getQuantityLeft().subtract(itemReq.quantity());
+            BigDecimal newQty = batch.getQuantityLeft().subtract(stockQty);
             if (newQty.compareTo(BigDecimal.ZERO) < 0) {
                 throw new IllegalArgumentException("Insufficient stock for batch: " + batch.getBatchNo());
             }
             batch.setQuantityLeft(newQty);
 
-            BigDecimal lineSub = product.getSellingPrice().multiply(itemReq.quantity());
+            BigDecimal lineSub = unitPrice.multiply(itemReq.quantity());
             BigDecimal gstAmt = lineSub.multiply(product.getGstRate())
                     .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
             BigDecimal lineTotal = lineSub.add(gstAmt);
@@ -148,7 +152,9 @@ public class SaleService {
                     .product(product)
                     .batch(batch)
                     .quantity(itemReq.quantity())
-                    .unitPrice(product.getSellingPrice())
+                    .loose(isLoose)
+                    .stockQuantity(stockQty)
+                    .unitPrice(unitPrice)
                     .gstRate(product.getGstRate())
                     .gstAmount(gstAmt)
                     .lineTotal(lineTotal)
@@ -158,7 +164,7 @@ public class SaleService {
                     .shop(shop)
                     .batch(batch)
                     .type(StockMovementType.SALE)
-                    .quantity(itemReq.quantity().negate())
+                    .quantity(stockQty.negate())
                     .referenceType("SALE")
                     .referenceId(sale.getId())
                     .createdBy(user)
@@ -237,6 +243,10 @@ public class SaleService {
                 throw new IllegalArgumentException("Product not found");
             }
 
+            boolean isLoose = Boolean.TRUE.equals(itemReq.loose());
+            BigDecimal unitPrice = resolveUnitPrice(product, isLoose);
+            BigDecimal stockQty = resolveStockQuantity(product, itemReq.quantity(), isLoose);
+
             Batch batch;
             if (itemReq.batchId() != null) {
                 batch = selectedBatches.get(itemReq.batchId());
@@ -249,7 +259,7 @@ public class SaleService {
             } else {
                 List<Batch> available = batchesByProduct.getOrDefault(product.getId(), Collections.emptyList());
                 batch = available.stream()
-                        .filter(b -> b.getQuantityLeft().compareTo(itemReq.quantity()) >= 0)
+                        .filter(b -> b.getQuantityLeft().compareTo(stockQty) >= 0)
                         .findFirst()
                         .orElseThrow(() -> {
                             BigDecimal totalAvail = available.stream()
@@ -260,7 +270,7 @@ public class SaleService {
                         });
             }
 
-            BigDecimal lineSub = product.getSellingPrice().multiply(itemReq.quantity());
+            BigDecimal lineSub = unitPrice.multiply(itemReq.quantity());
             BigDecimal gstAmt = lineSub.multiply(product.getGstRate())
                     .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
             BigDecimal lineTotal = lineSub.add(gstAmt);
@@ -273,7 +283,9 @@ public class SaleService {
                     .product(product)
                     .batch(batch)
                     .quantity(itemReq.quantity())
-                    .unitPrice(product.getSellingPrice())
+                    .loose(isLoose)
+                    .stockQuantity(stockQty)
+                    .unitPrice(unitPrice)
                     .gstRate(product.getGstRate())
                     .gstAmount(gstAmt)
                     .lineTotal(lineTotal)
@@ -310,7 +322,8 @@ public class SaleService {
         List<SaleItem> items = saleItemRepository.findBySaleId(saleId);
         for (SaleItem item : items) {
             Batch batch = item.getBatch();
-            BigDecimal newQty = batch.getQuantityLeft().subtract(item.getQuantity());
+            BigDecimal stockQty = item.getStockQuantity() != null ? item.getStockQuantity() : item.getQuantity();
+            BigDecimal newQty = batch.getQuantityLeft().subtract(stockQty);
             if (newQty.compareTo(BigDecimal.ZERO) < 0) {
                 throw new IllegalArgumentException("Insufficient stock for batch: " + batch.getBatchNo());
             }
@@ -321,7 +334,7 @@ public class SaleService {
                     .shop(sale.getShop())
                     .batch(batch)
                     .type(StockMovementType.SALE)
-                    .quantity(item.getQuantity().negate())
+                    .quantity(stockQty.negate())
                     .referenceType("SALE")
                     .referenceId(sale.getId())
                     .createdBy(user)
@@ -361,14 +374,15 @@ public class SaleService {
         List<SaleItem> items = saleItemRepository.findBySaleId(saleId);
         for (SaleItem item : items) {
             Batch batch = item.getBatch();
-            batch.setQuantityLeft(batch.getQuantityLeft().add(item.getQuantity()));
+            BigDecimal stockQty = item.getStockQuantity() != null ? item.getStockQuantity() : item.getQuantity();
+            batch.setQuantityLeft(batch.getQuantityLeft().add(stockQty));
             batchRepository.save(batch);
 
             stockMovementRepository.save(StockMovement.builder()
                     .shop(sale.getShop())
                     .batch(batch)
                     .type(StockMovementType.RETURN)
-                    .quantity(item.getQuantity())
+                    .quantity(stockQty)
                     .referenceType("SALE_CANCEL")
                     .referenceId(sale.getId())
                     .createdBy(user)
@@ -389,6 +403,26 @@ public class SaleService {
         return toResponse(sale, saleItemRepository.findBySaleId(sale.getId()));
     }
 
+    private BigDecimal resolveUnitPrice(Product product, boolean loose) {
+        if (!loose) {
+            return product.getSellingPrice();
+        }
+        if (!product.isAllowLoose() || product.getLoosePrice() == null) {
+            throw new IllegalArgumentException("Loose selling is not enabled for " + product.getName());
+        }
+        return product.getLoosePrice();
+    }
+
+    private BigDecimal resolveStockQuantity(Product product, BigDecimal saleQty, boolean loose) {
+        if (!loose) {
+            return saleQty;
+        }
+        if (product.getPackQuantity() == null || product.getPackQuantity().compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException("Pack quantity is not configured for loose sale of " + product.getName());
+        }
+        return saleQty.divide(product.getPackQuantity(), 3, RoundingMode.HALF_UP);
+    }
+
     private SaleResponse toResponse(Sale sale, List<SaleItem> items) {
         List<SaleResponse.SaleItemResponse> itemDtos = items.stream()
                 .map(i -> new SaleResponse.SaleItemResponse(
@@ -398,6 +432,7 @@ public class SaleService {
                         i.getBatch().getId(),
                         i.getBatch().getBatchNo(),
                         i.getQuantity(),
+                        i.isLoose(),
                         i.getUnitPrice(),
                         i.getGstRate(),
                         i.getGstAmount(),

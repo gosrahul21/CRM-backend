@@ -59,7 +59,20 @@ public class ShopService {
         return toResponse(shop, member);
     }
 
+    @Transactional
     public List<ShopResponse> getMyShops(Long userId) {
+        userRepository.findById(userId).ifPresent(user -> {
+            if (user.getPhoneNo() != null && !user.getPhoneNo().isBlank()) {
+                List<ShopMember> invited = shopMemberRepository.findByPhoneAndStatus(user.getPhoneNo(), ShopMemberStatus.INVITED);
+                if (!invited.isEmpty()) {
+                    for (ShopMember member : invited) {
+                        member.setUser(user);
+                        member.setStatus(ShopMemberStatus.ACTIVE);
+                    }
+                    shopMemberRepository.saveAll(invited);
+                }
+            }
+        });
         return shopMemberRepository.findByUserIdAndStatus(userId, ShopMemberStatus.ACTIVE)
                 .stream()
                 .map(m -> toResponse(m.getShop(), m))

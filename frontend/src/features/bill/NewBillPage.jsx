@@ -105,7 +105,9 @@ export function NewBillPage() {
   const totals = useMemo(() => {
     return cart.reduce(
       (acc, item) => {
-        const sub = Number(item.sellingPrice) * Number(item.quantity)
+        const sub = item.isLoose && item.loosePrice != null
+          ? Number(item.loosePrice) * Number(item.looseQty || 0)
+          : Number(item.sellingPrice) * Number(item.quantity)
         const gst = (sub * Number(item.gstRate || 0)) / 100
         return {
           subtotal: acc.subtotal + sub,
@@ -139,6 +141,8 @@ export function NewBillPage() {
           looseUnit: packInfo?.label || 'kg',
           isLoose: false,
           looseQty: packInfo ? packInfo.size : 1,
+          allowLoose: Boolean(product.allowLoose),
+          loosePrice: product.loosePrice != null ? Number(product.loosePrice) : null,
           sellingPrice: Number(product.sellingPrice),
           gstRate: Number(product.gstRate || 0),
           quantity: 1,
@@ -561,7 +565,9 @@ export function NewBillPage() {
           </div>
         ) : (
           cart.map((item) => {
-            const lineSub = item.sellingPrice * item.quantity
+            const lineSub = item.isLoose && item.loosePrice != null
+              ? Number(item.loosePrice) * Number(item.looseQty || 0)
+              : item.sellingPrice * item.quantity
             const lineTotal = lineSub + (lineSub * item.gstRate) / 100
             return (
               <div key={item.key} className="cart-item">
@@ -570,7 +576,9 @@ export function NewBillPage() {
                     <span className="list-row-title">{item.name}</span>
                     <span className="list-row-meta">
                       {item.isLoose && item.packWeight
-                        ? `${item.looseQty || 0} ${item.looseUnit} (${formatQty(item.quantity)} bag) · GST ${item.gstRate}%`
+                        ? item.loosePrice != null
+                          ? `${formatMoney(item.loosePrice)}/${item.looseUnit} × ${item.looseQty || 0} ${item.looseUnit} (${formatQty(item.quantity)} bag) · GST ${item.gstRate}%`
+                          : `${item.looseQty || 0} ${item.looseUnit} (${formatQty(item.quantity)} bag) · GST ${item.gstRate}%`
                         : `${formatMoney(item.sellingPrice)} × ${formatQty(item.quantity)} · GST ${item.gstRate}%`}
                     </span>
                   </div>
@@ -767,9 +775,14 @@ export function NewBillPage() {
                   return (
                     <div key={p.id} className="list-row">
                       <div className="list-row-main">
-                        <span className="list-row-title">{p.name}</span>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                          <span className="list-row-title">{p.name}</span>
+                          {p.categoryName && (
+                            <span className="badge badge-green">{p.categoryName}</span>
+                          )}
+                        </div>
                         <span className="list-row-meta">
-                          {formatPack(p)} · Stock: <strong>{formatQty(stock)}</strong>
+                          {p.brand ? `${p.brand} · ` : ''}{formatPack(p)} · Stock: <strong>{formatQty(stock)}</strong>
                           {stock <= 0 && <> · <span style={{ color: 'var(--danger)', fontWeight: 600 }}>Out of stock</span></>}
                         </span>
                       </div>

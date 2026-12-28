@@ -19,23 +19,29 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.io.ByteArrayInputStream;
 import java.io.FileInputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 
 @Slf4j
 @Service
 public class FirebaseAuthService {
 
     private final String credentialsPath;
+    private final String credentialsJson;
     private final UserRepository userRepository;
     private final JwtService jwtService;
     private volatile boolean initialized = false;
 
     public FirebaseAuthService(
             @Value("${firebase.credentials-path:}") String credentialsPath,
+            @Value("${firebase.credentials-json:}") String credentialsJson,
             UserRepository userRepository,
             JwtService jwtService) {
         this.credentialsPath = credentialsPath;
+        this.credentialsJson = credentialsJson;
         this.userRepository = userRepository;
         this.jwtService = jwtService;
     }
@@ -83,13 +89,17 @@ public class FirebaseAuthService {
                 initialized = true;
                 return;
             }
-            if (credentialsPath == null || credentialsPath.isBlank()) {
+            boolean hasJson = credentialsJson != null && !credentialsJson.isBlank();
+            boolean hasPath = credentialsPath != null && !credentialsPath.isBlank();
+            if (!hasJson && !hasPath) {
                 throw new ResponseStatusException(
                         HttpStatus.SERVICE_UNAVAILABLE,
-                        "Firebase is not configured. Set FIREBASE_CREDENTIALS_PATH in .env."
+                        "Firebase is not configured. Set FIREBASE_CREDENTIALS_JSON or FIREBASE_CREDENTIALS_PATH."
                 );
             }
-            try (FileInputStream serviceAccount = new FileInputStream(credentialsPath)) {
+            try (InputStream serviceAccount = hasJson
+                    ? new ByteArrayInputStream(credentialsJson.getBytes(StandardCharsets.UTF_8))
+                    : new FileInputStream(credentialsPath)) {
                 HttpTransport plainTransport = new HttpTransport() {
                     private final NetHttpTransport delegate = new NetHttpTransport();
 
@@ -123,6 +133,9 @@ public class FirebaseAuthService {
                                         String key = getHeaderName(index);
                                         if ("content-encoding".equalsIgnoreCase(key)) return null;
                                         Object val = resp.getHeaders().get(key);
+                                        if (val instanceof java.util.List<?> list) {
+                                            return list.isEmpty() ? null : String.valueOf(list.get(0));
+                                        }
                                         return val != null ? val.toString() : null;
                                     }
                                     @Override public void disconnect() throws IOException { resp.disconnect(); }

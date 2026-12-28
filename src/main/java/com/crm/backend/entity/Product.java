@@ -39,6 +39,19 @@ public class Product {
     @Column(name = "pack_size", length = 50)
     private String packSize;
 
+    @Column(name = "pack_quantity", precision = 12, scale = 3)
+    private BigDecimal packQuantity;
+
+    @Column(name = "pack_unit", length = 20)
+    private String packUnit;
+
+    @Column(name = "allow_loose", nullable = false)
+    @Builder.Default
+    private boolean allowLoose = false;
+
+    @Column(name = "loose_price", precision = 12, scale = 2)
+    private BigDecimal loosePrice;
+
     @Column(name = "selling_price", nullable = false, precision = 12, scale = 2)
     private BigDecimal sellingPrice;
 

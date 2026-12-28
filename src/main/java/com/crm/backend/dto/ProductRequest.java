@@ -15,6 +15,12 @@ public record ProductRequest(
         @NotBlank(message = "Unit is required")
         String unit,
         String packSize,
+        @DecimalMin(value = "0.0", inclusive = false, message = "Pack quantity must be greater than 0")
+        BigDecimal packQuantity,
+        String packUnit,
+        boolean allowLoose,
+        @DecimalMin(value = "0.0", inclusive = true, message = "Loose price must be >= 0")
+        BigDecimal loosePrice,
         @NotNull(message = "Selling price is required")
         @DecimalMin(value = "0.0", inclusive = true)
         BigDecimal sellingPrice,

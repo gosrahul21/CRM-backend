@@ -21,6 +21,7 @@ public record SaleRequest(
     public record SaleItemRequest(
             @NotNull Long productId,
             Long batchId,
-            @NotNull @Positive BigDecimal quantity
+            @NotNull @Positive BigDecimal quantity,
+            Boolean loose
     ) {}
 }

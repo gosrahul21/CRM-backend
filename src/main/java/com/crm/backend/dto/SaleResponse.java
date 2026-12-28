@@ -27,6 +27,7 @@ public record SaleResponse(
             Long batchId,
             String batchNo,
             BigDecimal quantity,
+            boolean loose,
             BigDecimal unitPrice,
             BigDecimal gstRate,
             BigDecimal gstAmount,

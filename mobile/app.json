@@ -1,0 +1,23 @@
+{
+  "expo": {
+    "name": "Jharkhand Fertilizers CRM",
+    "slug": "crm-mobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "backgroundColor": "#10331f"
+    },
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#10331f"
+      }
+    },
+    "web": {
+      "bundler": "metro"
+    }
+  }
+}

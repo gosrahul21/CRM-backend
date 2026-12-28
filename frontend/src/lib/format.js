@@ -10,6 +10,9 @@ export function formatQty(val) {
 }
 
 export function formatPack(product) {
+  if (product?.packQuantity && product?.packUnit) {
+    return `${formatQty(product.packQuantity)} ${product.packUnit}`
+  }
   if (!product?.packSize) return product?.unit || '—'
   const raw = String(product.packSize).trim()
   if (/[a-zA-Z]/.test(raw)) return raw
@@ -51,4 +54,11 @@ export const PAYMENT_MODES = [
   { value: 'CREDIT', label: 'Udhaar' },
 ]
 
-export const UNITS = ['BAG', 'BOTTLE', 'KG', 'LITRE', 'PACKET', 'PIECE']
+export const UNITS = ['BAG', 'BOTTLE', 'PACKET', 'PIECE']
+
+export const PACK_UNITS_BY_UNIT = {
+  BAG: ['KG', 'G'],
+  PACKET: ['KG', 'G'],
+  BOTTLE: ['L', 'ML'],
+  PIECE: [],
+}
