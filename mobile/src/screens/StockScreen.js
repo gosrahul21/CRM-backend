@@ -27,6 +27,7 @@ const EMPTY_PRODUCT = {
   allowLoose: false,
   loosePrice: '',
   sellingPrice: '',
+  gstIncluded: true,
   gstRate: '5',
   lowStockLevel: '0',
 };
@@ -118,7 +119,7 @@ export default function StockScreen({ route }) {
           allowLoose: !isPiece && Boolean(productForm.allowLoose),
           loosePrice: !isPiece && productForm.allowLoose ? Number(productForm.loosePrice) : null,
           sellingPrice: Number(productForm.sellingPrice),
-          gstRate: Number(productForm.gstRate || 0),
+          gstRate: productForm.gstIncluded ? 0 : Number(productForm.gstRate || 0),
           lowStockLevel: Number(productForm.lowStockLevel || 0),
         }),
       });
@@ -210,18 +211,23 @@ export default function StockScreen({ route }) {
               <View style={styles.row}>
                 <View style={{ flex: 1 }}>
                   <View style={styles.titleRow}>
-                    <Text style={styles.rowTitle}>{item.name}</Text>
-                    {item.categoryName ? (
-                      <Badge label={item.categoryName} tone="green" />
-                    ) : null}
+                    <Text style={styles.rowTitle}>{item.categoryName || item.name}</Text>
                     <Badge label={`${formatQty(stock)} left`} tone={tone} />
                   </View>
                   <Text style={styles.rowMeta}>
-                    {formatPack(item)} · {formatMoney(item.sellingPrice)}
-                    {item.allowLoose && item.loosePrice != null
-                      ? ` · Loose: ${formatMoney(item.loosePrice)}/${item.packUnit || 'unit'}`
-                      : ''}{' '}
-                    · GST {item.gstRate || 0}%
+                    {item.categoryName ? `${item.name} · ` : ''}{formatPack(item)} ·{' '}
+                    <Text style={{ fontWeight: '700', color: colors.text }}>
+                      {formatMoney(item.sellingPrice)}/{item.unit}
+                    </Text>
+                    {item.allowLoose && item.loosePrice != null ? (
+                      <>
+                        {' · Loose: '}
+                        <Text style={{ fontWeight: '700', color: colors.text }}>
+                          {formatMoney(item.loosePrice)}/{item.packUnit || 'unit'}
+                        </Text>
+                      </>
+                    ) : null}
+                    {Number(item.gstRate || 0) > 0 ? ` · GST ${item.gstRate}%` : ''}
                   </Text>
                 </View>
                 <Button
@@ -383,12 +389,24 @@ export default function StockScreen({ route }) {
                   }
                   placeholder="e.g. 266"
                 />
-                <Field
-                  label="GST rate (%)"
-                  keyboardType="decimal-pad"
-                  value={productForm.gstRate}
-                  onChangeText={(v) => setProductForm({ ...productForm, gstRate: v })}
-                />
+                <View style={styles.switchRow}>
+                  <Text style={styles.unitLabel}>GST included in price</Text>
+                  <Switch
+                    value={productForm.gstIncluded}
+                    onValueChange={(v) =>
+                      setProductForm({ ...productForm, gstIncluded: v })
+                    }
+                    trackColor={{ false: colors.borderStrong, true: colors.primary }}
+                  />
+                </View>
+                {!productForm.gstIncluded ? (
+                  <Field
+                    label="GST rate (%)"
+                    keyboardType="decimal-pad"
+                    value={productForm.gstRate}
+                    onChangeText={(v) => setProductForm({ ...productForm, gstRate: v })}
+                  />
+                ) : null}
                 <Field
                   label="Low stock alert level"
                   keyboardType="numeric"

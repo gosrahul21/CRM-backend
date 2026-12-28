@@ -4,6 +4,7 @@ import { apiFetch } from '../../lib/api'
 import { getCached, setCached } from '../../lib/cache'
 import { formatDateTime, formatMoney, formatQty } from '../../lib/format'
 import { Alert } from '../../components/Alert'
+import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { ListSkeleton } from '../../components/ListSkeleton'
 import { InvoicePrint } from '../../components/InvoicePrint'
 
@@ -21,6 +22,9 @@ export function SalesHistoryPage() {
   const [statusFilter, setStatusFilter] = useState('ALL')
   const [expandedId, setExpandedId] = useState(null)
   const [printSale, setPrintSale] = useState(null)
+  const [cancelTarget, setCancelTarget] = useState(null)
+  const [cancelling, setCancelling] = useState(false)
+  const [notice, setNotice] = useState('')
 
   useEffect(() => {
     let active = true
@@ -71,6 +75,29 @@ export function SalesHistoryPage() {
     setTimeout(() => window.print(), 80)
   }
 
+  const handleConfirmCancel = async () => {
+    if (!cancelTarget) return
+    setCancelling(true)
+    setError('')
+    setNotice('')
+    try {
+      const updated = await apiFetch(`/api/v1/shops/${shopId}/sales/${cancelTarget.id}/cancel`, {
+        method: 'POST',
+      })
+      setSales((prev) => {
+        const next = prev.map((s) => (s.id === updated.id ? updated : s))
+        setCached(`sales:${shopId}`, next)
+        return next
+      })
+      setNotice(`Bill ${updated.billNo || `INV-${updated.id}`} cancelled and stock restored.`)
+      setCancelTarget(null)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setCancelling(false)
+    }
+  }
+
   return (
     <>
       <div className="no-print">
@@ -85,6 +112,7 @@ export function SalesHistoryPage() {
         </div>
 
         <Alert type="error" onDismiss={() => setError('')}>{error}</Alert>
+        <Alert type="success" onDismiss={() => setNotice('')}>{notice}</Alert>
 
         <div className="toolbar">
           <div className="search-wrap">
@@ -183,6 +211,18 @@ export function SalesHistoryPage() {
                           ))}
                         </div>
                       )}
+                      {s.status === 'CONFIRMED' && (
+                        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 12 }}>
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            style={{ color: 'var(--danger)' }}
+                            onClick={() => setCancelTarget(s)}
+                          >
+                            Cancel sale
+                          </button>
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
@@ -196,6 +236,17 @@ export function SalesHistoryPage() {
         shop={shop}
         sale={printSale}
         customerName={printSale?.customerId ? customerMap.get(printSale.customerId)?.name || `Customer #${printSale.customerId}` : 'Walk-in'}
+      />
+
+      <ConfirmDialog
+        open={Boolean(cancelTarget)}
+        title="Cancel sale?"
+        message={`Bill ${cancelTarget?.billNo || `INV-${cancelTarget?.id}`} will be marked CANCELLED and its stock will be restored to batches.`}
+        confirmLabel="Yes, cancel sale"
+        danger
+        loading={cancelling}
+        onCancel={() => setCancelTarget(null)}
+        onConfirm={handleConfirmCancel}
       />
     </>
   )

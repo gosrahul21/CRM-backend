@@ -136,6 +136,7 @@ export function NewBillPage() {
           key: `${product.id}-auto-${Date.now()}`,
           productId: product.id,
           name: product.name,
+          categoryName: product.categoryName || '',
           packLabel: formatPack(product),
           packWeight: packInfo?.size || null,
           looseUnit: packInfo?.label || 'kg',
@@ -576,13 +577,14 @@ export function NewBillPage() {
               <div key={item.key} className="cart-item">
                 <div className="cart-item-top">
                   <div className="list-row-main">
-                    <span className="list-row-title">{item.name}</span>
+                    <span className="list-row-title">{item.categoryName || item.name}</span>
                     <span className="list-row-meta">
+                      {item.categoryName ? `${item.name} · ` : ''}
                       {item.isLoose && item.packWeight
                         ? item.loosePrice != null
-                          ? `${formatMoney(item.loosePrice)}/${item.looseUnit} × ${item.looseQty || 0} ${item.looseUnit} (${formatQty(item.quantity)} bag) · GST ${item.gstRate}%`
-                          : `${item.looseQty || 0} ${item.looseUnit} (${formatQty(item.quantity)} bag) · GST ${item.gstRate}%`
-                        : `${formatMoney(item.sellingPrice)} × ${formatQty(item.quantity)} · GST ${item.gstRate}%`}
+                          ? `${formatMoney(item.loosePrice)}/${item.looseUnit} × ${item.looseQty || 0} ${item.looseUnit} (${formatQty(item.quantity)} bag)${Number(item.gstRate || 0) > 0 ? ` · GST ${item.gstRate}%` : ''}`
+                          : `${item.looseQty || 0} ${item.looseUnit} (${formatQty(item.quantity)} bag)${Number(item.gstRate || 0) > 0 ? ` · GST ${item.gstRate}%` : ''}`
+                        : `${formatMoney(item.sellingPrice)} × ${formatQty(item.quantity)}${Number(item.gstRate || 0) > 0 ? ` · GST ${item.gstRate}%` : ''}`}
                     </span>
                   </div>
                   <strong>{formatMoney(lineTotal)}</strong>
@@ -656,10 +658,12 @@ export function NewBillPage() {
           <span>Subtotal</span>
           <span>{formatMoney(totals.subtotal)}</span>
         </div>
-        <div className="summary-line">
-          <span>GST</span>
-          <span>{formatMoney(totals.gst)}</span>
-        </div>
+        {Number(totals.gst || 0) > 0 && (
+          <div className="summary-line">
+            <span>GST</span>
+            <span>{formatMoney(totals.gst)}</span>
+          </div>
+        )}
         <div className="summary-total">
           <span>Total</span>
           <span>{formatMoney(totals.total)}</span>
@@ -778,14 +782,9 @@ export function NewBillPage() {
                   return (
                     <div key={p.id} className="list-row">
                       <div className="list-row-main">
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                          <span className="list-row-title">{p.name}</span>
-                          {p.categoryName && (
-                            <span className="badge badge-green">{p.categoryName}</span>
-                          )}
-                        </div>
+                        <span className="list-row-title">{p.categoryName || p.name}</span>
                         <span className="list-row-meta">
-                          {p.brand ? `${p.brand} · ` : ''}{formatPack(p)} · Stock: <strong>{formatQty(stock)}</strong>
+                          {[p.categoryName ? p.name : null, p.brand && p.brand.toLowerCase() !== String(p.name || '').toLowerCase() ? p.brand : null, formatPack(p)].filter(Boolean).join(' · ')} · Stock: <strong>{formatQty(stock)}</strong>
                           {p.allowLoose && p.loosePrice != null && (
                             <> · Loose: <strong>{formatMoney(p.loosePrice)}/{p.packUnit || 'unit'}</strong></>
                           )}

@@ -9,8 +9,8 @@ import { ListSkeleton } from '../components/ListSkeleton'
 const NAV_ITEMS = [
   { to: 'home', label: 'Home', Icon: IconHome },
   { to: 'bill', label: 'New bill', Icon: IconBill },
+  { to: 'sales', label: 'Sales', Icon: IconBill },
   { to: 'stock', label: 'Stock', Icon: IconStock },
-  { to: 'customers', label: 'Customers', Icon: IconUsers },
   { to: 'more', label: 'More', Icon: IconMore },
 ]
 

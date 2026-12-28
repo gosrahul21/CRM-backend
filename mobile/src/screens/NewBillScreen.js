@@ -104,6 +104,7 @@ export default function NewBillScreen({ route }) {
         {
           productId: product.id,
           name: product.name,
+          categoryName: product.categoryName || '',
           sellingPrice: Number(product.sellingPrice || 0),
           gstRate: Number(product.gstRate || 0),
           quantity: 1,
@@ -220,16 +221,13 @@ export default function NewBillScreen({ route }) {
               >
                 <View style={{ flex: 1 }}>
                   <View style={styles.rowTitleWrap}>
-                    <Text style={styles.prodTitle}>{item.name}</Text>
-                    {item.categoryName ? (
-                      <Badge label={item.categoryName} tone="green" />
-                    ) : null}
+                    <Text style={styles.prodTitle}>{item.categoryName || item.name}</Text>
                     {inCart ? (
                       <Badge label={`×${inCart.quantity}`} tone="green" />
                     ) : null}
                   </View>
                   <Text style={styles.prodMeta}>
-                    {item.brand ? `${item.brand} · ` : ''}{formatPack(item)} · Stock: {formatQty(stock)}
+                    {item.categoryName ? `${item.name} · ` : ''}{formatPack(item)} · Stock: {formatQty(stock)}
                     {item.allowLoose && item.loosePrice != null
                       ? ` · Loose: ${formatMoney(item.loosePrice)}/${item.packUnit || 'unit'}`
                       : ''}
@@ -282,9 +280,11 @@ export default function NewBillScreen({ route }) {
                   style={[styles.cartRow, idx === cart.length - 1 && { borderBottomWidth: 0 }]}
                 >
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.prodTitle}>{item.name}</Text>
+                    <Text style={styles.prodTitle}>{item.categoryName || item.name}</Text>
                     <Text style={styles.prodMeta}>
-                      {formatMoney(item.sellingPrice)} each · GST {item.gstRate}%
+                      {item.categoryName ? `${item.name} · ` : ''}
+                      {formatMoney(item.sellingPrice)} each
+                      {Number(item.gstRate || 0) > 0 ? ` · GST ${item.gstRate}%` : ''}
                     </Text>
                   </View>
                   <View style={styles.stepper}>
@@ -352,10 +352,12 @@ export default function NewBillScreen({ route }) {
                 <Text style={styles.summaryLabel}>Subtotal</Text>
                 <Text style={styles.summaryLabel}>{formatMoney(totals.subtotal)}</Text>
               </View>
-              <View style={styles.summaryLine}>
-                <Text style={styles.summaryLabel}>GST</Text>
-                <Text style={styles.summaryLabel}>{formatMoney(totals.gst)}</Text>
-              </View>
+              {Number(totals.gst || 0) > 0 ? (
+                <View style={styles.summaryLine}>
+                  <Text style={styles.summaryLabel}>GST</Text>
+                  <Text style={styles.summaryLabel}>{formatMoney(totals.gst)}</Text>
+                </View>
+              ) : null}
               <View style={styles.summaryTotalLine}>
                 <Text style={styles.totalText}>Total</Text>
                 <Text style={styles.totalText}>{formatMoney(totals.total)}</Text>

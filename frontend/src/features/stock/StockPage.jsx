@@ -17,6 +17,7 @@ const EMPTY_PRODUCT = {
   allowLoose: false,
   loosePrice: '',
   sellingPrice: '',
+  gstIncluded: true,
   gstRate: '5',
   lowStockLevel: '0',
   subsidised: false,
@@ -141,6 +142,7 @@ export function StockPage() {
       allowLoose: Boolean(product.allowLoose),
       loosePrice: product.loosePrice != null ? String(product.loosePrice) : '',
       sellingPrice: String(product.sellingPrice ?? ''),
+      gstIncluded: Number(product.gstRate || 0) === 0,
       gstRate: String(product.gstRate ?? '5'),
       lowStockLevel: String(product.lowStockLevel ?? '0'),
       subsidised: Boolean(product.subsidised),
@@ -199,7 +201,7 @@ export function StockPage() {
         allowLoose: !isPiece && Boolean(productForm.allowLoose),
         loosePrice: !isPiece && productForm.allowLoose ? Number(productForm.loosePrice) : null,
         sellingPrice: Number(productForm.sellingPrice),
-        gstRate: Number(productForm.gstRate || 0),
+        gstRate: productForm.gstIncluded ? 0 : Number(productForm.gstRate || 0),
         lowStockLevel: Number(productForm.lowStockLevel || 0),
         subsidised: Boolean(productForm.subsidised),
       }
@@ -323,27 +325,23 @@ export function StockPage() {
                 <div className="list-row" style={{ borderBottom: 'none' }}>
                   <div className="list-row-main">
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                      <span className="list-row-title">{p.name}</span>
-                      {p.categoryName && <span className="badge badge-green">{p.categoryName}</span>}
+                      <span className="list-row-title">{p.categoryName || p.name}</span>
                       {isOut && <span className="badge badge-danger">Out</span>}
                       {isLow && <span className="badge badge-warn">Low stock</span>}
                       {p.subsidised && <span className="badge badge-muted">Subsidised</span>}
                     </div>
                     <span className="list-row-meta">
-                      {[p.brand, formatPack(p)].filter(Boolean).join(' · ')}
+                      {[p.categoryName ? p.name : null, p.brand && p.brand.toLowerCase() !== String(p.name || '').toLowerCase() ? p.brand : null, formatPack(p)].filter(Boolean).join(' · ')}
                       {' · '}
                       <strong>Stock: {formatQty(stock)}</strong>
                       {' · '}
-                      {formatMoney(p.sellingPrice)} (GST {p.gstRate}%)
+                      <strong>{formatMoney(p.sellingPrice)}/{p.unit}</strong>{Number(p.gstRate || 0) > 0 ? ` (GST ${p.gstRate}%)` : ''}
                       {p.allowLoose && p.loosePrice != null && (
                         <> · Loose: <strong>{formatMoney(p.loosePrice)}/{p.packUnit || 'unit'}</strong></>
                       )}
                     </span>
                   </div>
                   <div className="list-row-actions">
-                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => toggleBatches(p.id)}>
-                      {isExpanded ? 'Hide batches' : 'Batches'}
-                    </button>
                     <button type="button" className="btn btn-secondary btn-sm" onClick={() => openEditProduct(p)}>
                       Edit
                     </button>
@@ -561,19 +559,31 @@ export function StockPage() {
             </div>
           )}
 
+          <label className="form-check">
+            <input
+              type="checkbox"
+              checked={productForm.gstIncluded}
+              disabled={saving}
+              onChange={(e) => setProductForm({ ...productForm, gstIncluded: e.target.checked })}
+            />
+            <span>GST included in price (no extra GST)</span>
+          </label>
+
           <div className="form-row-2">
-            <div className="field">
-              <label htmlFor="pf-gst">GST rate (%)<span className="req">*</span></label>
-              <input
-                id="pf-gst"
-                type="number"
-                min="0"
-                step="0.01"
-                value={productForm.gstRate}
-                disabled={saving}
-                onChange={(e) => setProductForm({ ...productForm, gstRate: e.target.value })}
-              />
-            </div>
+            {!productForm.gstIncluded && (
+              <div className="field">
+                <label htmlFor="pf-gst">GST rate (%)<span className="req">*</span></label>
+                <input
+                  id="pf-gst"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={productForm.gstRate}
+                  disabled={saving}
+                  onChange={(e) => setProductForm({ ...productForm, gstRate: e.target.value })}
+                />
+              </div>
+            )}
             <div className="field">
               <label htmlFor="pf-low">Low stock alert level</label>
               <input

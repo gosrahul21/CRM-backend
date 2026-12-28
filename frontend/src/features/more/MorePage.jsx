@@ -115,6 +115,18 @@ export function MorePage() {
       <Alert type="error" onDismiss={() => setError('')}>{error}</Alert>
       <Alert type="success" onDismiss={() => setNotice('')}>{notice}</Alert>
 
+      <div className="panel list" style={{ marginBottom: 18 }}>
+        <div className="list-row">
+          <div className="list-row-main">
+            <span className="list-row-title">Customers</span>
+            <span className="list-row-meta">View and manage shop customers and udhaar</span>
+          </div>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => navigate(`/shops/${shopId}/customers`)}>
+            Open
+          </button>
+        </div>
+      </div>
+
       <div className="section-title" style={{ marginTop: 6 }}>Staff members</div>
       {loading ? (
         <ListSkeleton rows={3} />
