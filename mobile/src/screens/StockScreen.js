@@ -214,8 +214,11 @@ export default function StockScreen({ route }) {
                     <Badge label={`${formatQty(stock)} left`} tone={tone} />
                   </View>
                   <Text style={styles.rowMeta}>
-                    {formatPack(item)} · {formatMoney(item.sellingPrice)} · GST{' '}
-                    {item.gstRate || 0}%
+                    {formatPack(item)} · {formatMoney(item.sellingPrice)}
+                    {item.allowLoose && item.loosePrice != null
+                      ? ` · Loose: ${formatMoney(item.loosePrice)}/${item.packUnit || 'unit'}`
+                      : ''}{' '}
+                    · GST {item.gstRate || 0}%
                   </Text>
                 </View>
                 <Button

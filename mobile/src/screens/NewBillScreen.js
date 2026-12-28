@@ -230,6 +230,9 @@ export default function NewBillScreen({ route }) {
                   </View>
                   <Text style={styles.prodMeta}>
                     {item.brand ? `${item.brand} · ` : ''}{formatPack(item)} · Stock: {formatQty(stock)}
+                    {item.allowLoose && item.loosePrice != null
+                      ? ` · Loose: ${formatMoney(item.loosePrice)}/${item.packUnit || 'unit'}`
+                      : ''}
                   </Text>
                 </View>
                 <View style={{ alignItems: 'flex-end' }}>

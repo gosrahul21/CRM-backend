@@ -786,6 +786,9 @@ export function NewBillPage() {
                         </div>
                         <span className="list-row-meta">
                           {p.brand ? `${p.brand} · ` : ''}{formatPack(p)} · Stock: <strong>{formatQty(stock)}</strong>
+                          {p.allowLoose && p.loosePrice != null && (
+                            <> · Loose: <strong>{formatMoney(p.loosePrice)}/{p.packUnit || 'unit'}</strong></>
+                          )}
                           {stock <= 0 && <> · <span style={{ color: 'var(--danger)', fontWeight: 600 }}>Out of stock</span></>}
                         </span>
                       </div>

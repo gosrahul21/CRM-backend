@@ -334,6 +334,9 @@ export function StockPage() {
                       <strong>Stock: {formatQty(stock)}</strong>
                       {' · '}
                       {formatMoney(p.sellingPrice)} (GST {p.gstRate}%)
+                      {p.allowLoose && p.loosePrice != null && (
+                        <> · Loose: <strong>{formatMoney(p.loosePrice)}/{p.packUnit || 'unit'}</strong></>
+                      )}
                     </span>
                   </div>
                   <div className="list-row-actions">
