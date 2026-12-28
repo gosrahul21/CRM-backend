@@ -324,12 +324,13 @@ export function StockPage() {
                   <div className="list-row-main">
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                       <span className="list-row-title">{p.name}</span>
+                      {p.categoryName && <span className="badge badge-green">{p.categoryName}</span>}
                       {isOut && <span className="badge badge-danger">Out</span>}
                       {isLow && <span className="badge badge-warn">Low stock</span>}
                       {p.subsidised && <span className="badge badge-muted">Subsidised</span>}
                     </div>
                     <span className="list-row-meta">
-                      {[p.brand, p.categoryName, formatPack(p)].filter(Boolean).join(' · ')}
+                      {[p.brand, formatPack(p)].filter(Boolean).join(' · ')}
                       {' · '}
                       <strong>Stock: {formatQty(stock)}</strong>
                       {' · '}
@@ -474,6 +475,9 @@ export function StockPage() {
                   })
                 }}
               >
+                {!UNITS.includes(productForm.unit) && (
+                  <option value={productForm.unit}>{productForm.unit} (legacy — select BAG/BOTTLE/PACKET)</option>
+                )}
                 {UNITS.map((u) => (
                   <option key={u} value={u}>{u}</option>
                 ))}

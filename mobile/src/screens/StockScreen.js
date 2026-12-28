@@ -211,6 +211,9 @@ export default function StockScreen({ route }) {
                 <View style={{ flex: 1 }}>
                   <View style={styles.titleRow}>
                     <Text style={styles.rowTitle}>{item.name}</Text>
+                    {item.categoryName ? (
+                      <Badge label={item.categoryName} tone="green" />
+                    ) : null}
                     <Badge label={`${formatQty(stock)} left`} tone={tone} />
                   </View>
                   <Text style={styles.rowMeta}>
