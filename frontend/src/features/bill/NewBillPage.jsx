@@ -1,13 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useLocation, useOutletContext } from 'react-router-dom'
+import { useLocation, useNavigate, useOutletContext } from 'react-router-dom'
+import { useAuth } from '../../app/AuthContext'
 import { apiFetch } from '../../lib/api'
+import { deleteAgentSession, resumeAgentAction, sendAgentChat } from '../../lib/agentApi'
 import { getCached, setCached } from '../../lib/cache'
 import { PAYMENT_MODES, formatMoney, formatPack, formatQty } from '../../lib/format'
+import { newThreadId, speakText, useHoldToTalk } from '../../lib/voice'
 import { Alert } from '../../components/Alert'
 import { Drawer } from '../../components/Drawer'
 import { ListSkeleton } from '../../components/ListSkeleton'
 import { InvoicePrint } from '../../components/InvoicePrint'
-import { IconCheck } from '../../components/Icons'
+import { IconCheck, IconMic, IconSend, IconSparkles } from '../../components/Icons'
 
 const EMPTY_CUST = { id: null, phone: '', name: '', village: '', aadhaarNo: '', found: false, searched: false }
 
@@ -33,6 +36,8 @@ function roundQty3(val) {
 
 export function NewBillPage() {
   const { shop, shopId } = useOutletContext()
+  const { logout } = useAuth()
+  const navigate = useNavigate()
   const location = useLocation()
 
   const [products, setProducts] = useState(() => getCached(`products:${shopId}`, []))
@@ -76,6 +81,14 @@ export function NewBillPage() {
   const [batchPickerItem, setBatchPickerItem] = useState(null)
   const [batchOptions, setBatchOptions] = useState([])
   const [loadingBatches, setLoadingBatches] = useState(false)
+
+  // Per-bill isolated AI voice/chat session (1 bill = 1 threadId, auto-cleared on finish)
+  const [billThreadId, setBillThreadId] = useState(() => newThreadId())
+  const [aiInput, setAiInput] = useState('')
+  const [aiBusy, setAiBusy] = useState(false)
+  const [aiReply, setAiReply] = useState('')
+  const [aiPendingActions, setAiPendingActions] = useState([])
+  const [aiVoiceEnabled, setAiVoiceEnabled] = useState(false)
 
   const loadProducts = async () => {
     if (!getCached(`products:${shopId}`)) setLoading(true)
@@ -348,14 +361,9 @@ export function NewBillPage() {
     })),
   })
 
-  const confirmExistingDraft = async (draft) => {
-    const confirmed = await apiFetch(
-      `/api/v1/shops/${shopId}/sales/${draft.id}/confirm?paymentMode=${encodeURIComponent(paymentMode)}`,
-      { method: 'POST' }
-    )
+  const finalizeConfirmedSale = (confirmed) => {
     setPendingDraft(null)
     setCompletedSale(confirmed)
-    // Optimistically deduct stock locally so success panel appears immediately
     const soldQtyByProduct = new Map()
     for (const item of confirmed.items || []) {
       soldQtyByProduct.set(
@@ -375,10 +383,169 @@ export function NewBillPage() {
       })
     }
     setCart([])
+    setCustomer(EMPTY_CUST)
+    lastLookedUpRef.current = ''
+    setPaymentMode('CASH')
     setSheetOpen(false)
-    // Sync latest stock in background without blocking the user
+    resetAiBillSession({ deleteRemote: true })
     loadProducts()
   }
+
+  const confirmExistingDraft = async (draft) => {
+    const confirmed = await apiFetch(
+      `/api/v1/shops/${shopId}/sales/${draft.id}/confirm?paymentMode=${encodeURIComponent(paymentMode)}`,
+      { method: 'POST' }
+    )
+    finalizeConfirmedSale(confirmed)
+  }
+
+  const resetAiBillSession = ({ deleteRemote = true } = {}) => {
+    const oldThreadId = billThreadId
+    if (deleteRemote && oldThreadId) {
+      deleteAgentSession({ shopId, threadId: oldThreadId }).catch(() => {})
+    }
+    setBillThreadId(newThreadId())
+    setAiInput('')
+    setAiReply('')
+    setAiPendingActions([])
+  }
+
+  const hydrateFromDraftSale = async (sale) => {
+    if (!sale || !Array.isArray(sale.items)) return
+    setCompletedSale(null)
+    setPendingDraft(sale)
+
+    const prodMap = new Map(products.map((p) => [p.id, p]))
+    const nextCart = sale.items.map((item, idx) => {
+      const prod = prodMap.get(item.productId)
+      const packInfo = parsePackWeight(prod)
+      const qty = Number(item.quantity || 1)
+      return {
+        key: `${item.productId}-ai-${item.id || idx}-${Date.now()}`,
+        productId: item.productId,
+        name: item.productName || prod?.name || `Product #${item.productId}`,
+        categoryName: item.categoryName || prod?.categoryName || '',
+        packLabel: prod ? formatPack(prod) : '',
+        packWeight: packInfo?.size || null,
+        looseUnit: packInfo?.label || 'kg',
+        isLoose: Boolean(item.loose),
+        looseQty: item.loose && packInfo ? Number((qty * packInfo.size).toFixed(2)) : qty,
+        allowLoose: Boolean(prod?.allowLoose),
+        loosePrice: prod?.loosePrice != null ? Number(prod.loosePrice) : null,
+        sellingPrice: Number(item.unitPrice ?? prod?.sellingPrice ?? 0),
+        gstRate: Number(item.gstRate ?? prod?.gstRate ?? 0),
+        quantity: qty,
+        batchId: item.batchId ?? null,
+        batchNo: item.batchNo ?? null,
+      }
+    })
+    setCart(nextCart)
+
+    if (sale.customerId) {
+      try {
+        const list = await apiFetch(`/api/v1/shops/${shopId}/customers`)
+        const cust = (list || []).find((c) => c.id === sale.customerId)
+        if (cust) {
+          setCustomer({
+            id: cust.id,
+            phone: cust.phone || '',
+            name: cust.name || '',
+            village: cust.village || '',
+            aadhaarNo: cust.aadhaarNo || '',
+            found: true,
+            searched: true,
+          })
+        }
+      } catch {
+        // Non-blocking
+      }
+    }
+  }
+
+  const handleAiBillResponse = async (res) => {
+    if (res.status === 'error' && res.uiAction?.screen === 'LOGIN') {
+      logout()
+      navigate('/login', { replace: true })
+      return
+    }
+    setAiReply(res.replyText || '')
+    if (aiVoiceEnabled && res.replyText) {
+      speakText(res.replyText)
+    }
+
+    if (res.status === 'confirmation_required') {
+      setAiPendingActions(res.pendingActions || [])
+      return
+    }
+    setAiPendingActions([])
+
+    if (res.data && typeof res.data === 'object') {
+      if (res.data.status === 'DRAFT' && Array.isArray(res.data.items)) {
+        await hydrateFromDraftSale(res.data)
+      } else if (res.data.status === 'CONFIRMED' && Array.isArray(res.data.items)) {
+        finalizeConfirmedSale(res.data)
+        setNotice(`Sale completed (${res.data.billNo || `INV-${res.data.id}`}). Context cleared for next bill.`)
+      } else if (res.data.status === 'CANCELLED') {
+        setPendingDraft(null)
+        setCart([])
+        setCustomer(EMPTY_CUST)
+        lastLookedUpRef.current = ''
+        resetAiBillSession({ deleteRemote: true })
+        setNotice('Draft cancelled. Ready for next bill.')
+      }
+    }
+  }
+
+  const handleAiSend = async (overrideText) => {
+    const text = (overrideText ?? aiInput).trim()
+    if (!text || aiBusy) return
+    setError('')
+    setNotice('')
+    if (!overrideText) setAiInput('')
+    setAiBusy(true)
+    try {
+      const res = await sendAgentChat({ shopId, threadId: billThreadId, message: text })
+      await handleAiBillResponse(res)
+    } catch (err) {
+      if (err.status === 401) {
+        logout()
+        navigate('/login', { replace: true })
+        return
+      }
+      setError(err.message)
+    } finally {
+      setAiBusy(false)
+    }
+  }
+
+  const handleAiDecision = async (approved) => {
+    if (aiBusy) return
+    setError('')
+    setAiBusy(true)
+    try {
+      const res = await resumeAgentAction({ shopId, threadId: billThreadId, approved })
+      await handleAiBillResponse(res)
+    } catch (err) {
+      if (err.status === 401) {
+        logout()
+        navigate('/login', { replace: true })
+        return
+      }
+      setError(err.message)
+    } finally {
+      setAiBusy(false)
+    }
+  }
+
+  const { listening: aiListening, bind: aiMicBind } = useHoldToTalk({
+    disabled: aiBusy,
+    onInterim: (text) => setAiInput(text),
+    onFinal: (spoken) => {
+      setAiInput('')
+      handleAiSend(spoken)
+    },
+    onError: (msg) => setError(msg),
+  })
 
   const handleSaveDraft = async () => {
     if (cart.length === 0) return
@@ -426,32 +593,7 @@ export function NewBillPage() {
         method: 'POST',
         body: JSON.stringify(buildSalePayload(resolvedCustomerId)),
       })
-      setPendingDraft(null)
-      setCompletedSale(confirmed)
-      const soldQtyByProduct = new Map()
-      for (const item of confirmed.items || []) {
-        soldQtyByProduct.set(
-          item.productId,
-          (soldQtyByProduct.get(item.productId) || 0) + Number(item.quantity || 0)
-        )
-      }
-      if (soldQtyByProduct.size > 0) {
-        setProducts((prev) => {
-          const next = prev.map((p) => {
-            const sold = soldQtyByProduct.get(p.id)
-            if (!sold) return p
-            return { ...p, totalStock: Math.max(0, Number(p.totalStock || 0) - sold) }
-          })
-          setCached(`products:${shopId}`, next)
-          return next
-        })
-      }
-      setCart([])
-      setCustomer(EMPTY_CUST)
-      lastLookedUpRef.current = ''
-      setPaymentMode('CASH')
-      setSheetOpen(false)
-      loadProducts()
+      finalizeConfirmedSale(confirmed)
     } catch (err) {
       setError(err.message)
     } finally {
@@ -464,9 +606,11 @@ export function NewBillPage() {
     setPendingDraft(null)
     setCart([])
     setCustomer(EMPTY_CUST)
+    lastLookedUpRef.current = ''
     setPaymentMode('CASH')
     setError('')
     setNotice('')
+    resetAiBillSession({ deleteRemote: true })
   }
 
   const cartItemCount = cart.reduce((sum, i) => sum + i.quantity, 0)
@@ -723,8 +867,89 @@ export function NewBillPage() {
         <div className="page-header">
           <div>
             <h1>New bill</h1>
-            <p className="page-subtitle">Tap products to add them to the bill</p>
+            <p className="page-subtitle">Tap products or hold mic to create a bill (auto-resets per sale)</p>
           </div>
+          <div className="chat-header-actions">
+            <button
+              type="button"
+              className={`btn btn-sm ${aiVoiceEnabled ? 'btn-primary' : 'btn-secondary'}`}
+              onClick={() => setAiVoiceEnabled((v) => !v)}
+            >
+              Voice {aiVoiceEnabled ? 'On' : 'Off'}
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              disabled={aiBusy}
+              onClick={() => resetAiBillSession({ deleteRemote: true })}
+            >
+              Reset AI context
+            </button>
+          </div>
+        </div>
+
+        {/* AI Voice / Text Bill Bar */}
+        <div className="panel panel-pad" style={{ marginBottom: 14 }}>
+          <form
+            style={{ display: 'flex', gap: 8, alignItems: 'center' }}
+            onSubmit={(e) => {
+              e.preventDefault()
+              handleAiSend()
+            }}
+          >
+            <span style={{ color: 'var(--primary)', display: 'inline-flex', flexShrink: 0 }} title="AI Billing">
+              <IconSparkles size={19} />
+            </span>
+            <input
+              type="text"
+              placeholder={aiListening ? 'Listening... release mic to draft bill' : 'Hold mic or type bill... (e.g. 2 Maggi, 1 doodh cash bill)'}
+              value={aiInput}
+              disabled={aiBusy}
+              onChange={(e) => setAiInput(e.target.value)}
+            />
+            <button
+              type="button"
+              className={`btn ${aiListening ? 'btn-danger' : 'btn-secondary'}`}
+              {...aiMicBind}
+              disabled={aiBusy}
+              title="Hold to speak bill, release to send"
+              aria-label="Hold to speak bill"
+              style={{ touchAction: 'none', userSelect: 'none' }}
+            >
+              <IconMic size={17} />
+            </button>
+            <button type="submit" className="btn btn-primary" disabled={aiBusy || !aiInput.trim()}>
+              <IconSend size={17} />
+              <span>{aiBusy ? '...' : 'Ask'}</span>
+            </button>
+          </form>
+
+          {aiReply && (
+            <div style={{ marginTop: 10, fontSize: '0.92rem', color: 'var(--text)' }}>
+              {aiReply}
+            </div>
+          )}
+
+          {aiPendingActions.length > 0 && (
+            <div className="chat-confirm-box">
+              <div className="list-row-meta" style={{ marginBottom: 6, fontWeight: 600 }}>
+                Confirm action:
+              </div>
+              {aiPendingActions.map((act, idx) => (
+                <div key={idx} className="chat-pending-item">
+                  <code>{act.tool}</code> <span className="list-row-meta">{JSON.stringify(act.args)}</span>
+                </div>
+              ))}
+              <div className="chat-confirm-actions">
+                <button type="button" className="btn btn-primary btn-sm" disabled={aiBusy} onClick={() => handleAiDecision(true)}>
+                  Approve &amp; Run
+                </button>
+                <button type="button" className="btn btn-danger btn-sm" disabled={aiBusy} onClick={() => handleAiDecision(false)}>
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
         <Alert type="error" onDismiss={() => setError('')}>{error}</Alert>

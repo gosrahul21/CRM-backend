@@ -13,7 +13,8 @@ public interface SaleItemRepository extends JpaRepository<SaleItem, Long> {
 
     @Query("""
             SELECT si FROM SaleItem si
-            JOIN FETCH si.product
+            JOIN FETCH si.product p
+            LEFT JOIN FETCH p.category
             JOIN FETCH si.batch
             WHERE si.sale.id IN :saleIds
             """)

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useNavigate, useParams } from 'react-router-dom'
 import { apiFetch } from '../lib/api'
 import { getCached, setCached } from '../lib/cache'
-import { IconBill, IconHome, IconMore, IconStock, IconUsers } from '../components/Icons'
+import { IconBill, IconHome, IconMore, IconSparkles, IconStock } from '../components/Icons'
 import { Alert } from '../components/Alert'
 import { ListSkeleton } from '../components/ListSkeleton'
 
@@ -11,6 +11,7 @@ const NAV_ITEMS = [
   { to: 'bill', label: 'New bill', Icon: IconBill },
   { to: 'sales', label: 'Sales', Icon: IconBill },
   { to: 'stock', label: 'Stock', Icon: IconStock },
+  { to: 'assistant', label: 'AI Chat', Icon: IconSparkles },
   { to: 'more', label: 'More', Icon: IconMore },
 ]
 

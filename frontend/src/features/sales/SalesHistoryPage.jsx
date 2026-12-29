@@ -64,7 +64,7 @@ export function SalesHistoryPage() {
         s.status,
         cust?.name,
         cust?.phone,
-        ...(s.items || []).map((i) => i.productName),
+        ...(s.items || []).flatMap((i) => [i.productName, i.categoryName]),
       ]
       return haystack.some((v) => String(v || '').toLowerCase().includes(q))
     })
@@ -201,7 +201,12 @@ export function SalesHistoryPage() {
                           {s.items.map((item) => (
                             <div key={item.id} className="list-row" style={{ padding: '10px 14px' }}>
                               <div className="list-row-main">
-                                <span className="list-row-title">{item.productName}</span>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                                  <span className="list-row-title">{item.productName}</span>
+                                  {item.categoryName && (
+                                    <span className="badge badge-muted">{item.categoryName}</span>
+                                  )}
+                                </div>
                                 <span className="list-row-meta">
                                   Batch: <code>{item.batchNo}</code> · {formatQty(item.quantity)} × {formatMoney(item.unitPrice)} · GST {item.gstRate}%
                                 </span>

@@ -9,6 +9,7 @@ import { StockPage } from './features/stock/StockPage'
 import { CustomersPage } from './features/customers/CustomersPage'
 import { MorePage } from './features/more/MorePage'
 import { SalesHistoryPage } from './features/sales/SalesHistoryPage'
+import { AssistantPage } from './features/assistant/AssistantPage'
 
 function RequireAuth({ children }) {
   const { user } = useAuth()
@@ -56,6 +57,7 @@ export default function App() {
           <Route path="stock" element={<StockPage />} />
           <Route path="customers" element={<CustomersPage />} />
           <Route path="sales" element={<SalesHistoryPage />} />
+          <Route path="assistant" element={<AssistantPage />} />
           <Route path="more" element={<MorePage />} />
         </Route>
         <Route path="*" element={<Navigate to="/shops" replace />} />

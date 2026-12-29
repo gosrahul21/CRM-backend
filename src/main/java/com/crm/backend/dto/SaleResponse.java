@@ -24,6 +24,7 @@ public record SaleResponse(
             Long id,
             Long productId,
             String productName,
+            String categoryName,
             Long batchId,
             String batchNo,
             BigDecimal quantity,

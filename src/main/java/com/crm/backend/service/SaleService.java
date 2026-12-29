@@ -429,6 +429,7 @@ public class SaleService {
                         i.getId(),
                         i.getProduct().getId(),
                         i.getProduct().getName(),
+                        i.getProduct().getCategory() != null ? i.getProduct().getCategory().getName() : null,
                         i.getBatch().getId(),
                         i.getBatch().getBatchNo(),
                         i.getQuantity(),
